@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KMZ Viewer</title>
+  <link rel="stylesheet" href="vendor/leaflet.css" />
+  <link rel="stylesheet" href="vendor/MarkerCluster.css" />
+  <link rel="stylesheet" href="vendor/MarkerCluster.Default.css" />
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Toolbar -->
+    <header class="toolbar" role="toolbar" aria-label="ツールバー">
+      <div class="toolbar-group toolbar-left">
+        <button id="btnOpen" class="tool-btn" title="KMZ / KML ファイルを開く (Ctrl+O)">
+          <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.4l1.6 1.8H16A1.5 1.5 0 0 1 17.5 7.3v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9z"/>
+          </svg>
+          <span>ファイルを開く</span>
+        </button>
+        <button id="btnReload" class="tool-btn" title="現在のファイルを再読み込み (Ctrl+R)" disabled>
+          <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M16.2 10a6.2 6.2 0 1 1-1.6-4.1"/>
+            <path d="M16.5 3.5v3.2h-3.2"/>
+          </svg>
+          <span>再読み込み</span>
+        </button>
+      </div>
+
+      <div class="toolbar-group toolbar-center">
+        <div class="segmented" role="radiogroup" aria-label="地図スタイル">
+          <button class="seg-btn active" data-style="standard" aria-checked="true">標準</button>
+          <button class="seg-btn" data-style="hybrid" aria-checked="false">ハイブリッド</button>
+          <button class="seg-btn" data-style="satellite" aria-checked="false">航空写真</button>
+        </div>
+      </div>
+
+      <div class="toolbar-group toolbar-right">
+        <button id="btnCluster" class="tool-btn toggle-btn active" aria-pressed="true" title="近接ピンのクラスタリング表示を切り替え">
+          <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+            <circle cx="7" cy="7" r="3"/>
+            <circle cx="13.5" cy="7.5" r="2.5"/>
+            <circle cx="10" cy="13.5" r="3"/>
+          </svg>
+          <span>クラスタ</span>
+        </button>
+        <button id="btnKmzIcons" class="tool-btn toggle-btn" aria-pressed="false" title="KMZ内蔵アイコン画像と標準カラーピンを切り替え">
+          <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M10 17.5s5-4.7 5-9a5 5 0 1 0-10 0c0 4.3 5 9 5 9z"/>
+            <circle cx="10" cy="8.5" r="1.8"/>
+          </svg>
+          <span>KMZアイコン</span>
+        </button>
+        <button id="btnFitAll" class="tool-btn" title="表示中のすべての地点が収まるようにズーム (Ctrl+Shift+F)" disabled>
+          <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M3.5 7V4.5A1 1 0 0 1 4.5 3.5H7M13 3.5h2.5a1 1 0 0 1 1 1V7M16.5 13v2.5a1 1 0 0 1-1 1H13M7 16.5H4.5a1 1 0 0 1-1-1V13"/>
+            <circle cx="10" cy="10" r="2"/>
+          </svg>
+          <span>全体を表示</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Split Workspace -->
+    <div class="workspace">
+      <!-- Sidebar -->
+      <aside id="sidebar" class="sidebar">
+        <div id="sidebarEmpty" class="sidebar-empty">
+          <div class="empty-globe">
+            <img src="app-icon.png" alt="KMZ Viewer" width="52" height="52" />
+          </div>
+          <p class="sidebar-empty-title">ファイルが選択されていません</p>
+          <button id="btnSidebarOpen" class="primary-btn">KMZ / KML を開く...</button>
+        </div>
+
+        <div id="sidebarLoaded" class="sidebar-loaded hidden">
+          <!-- Document Summary Header -->
+          <div class="doc-summary">
+            <div class="doc-title-row">
+              <svg class="icon accent-icon" viewBox="0 0 20 20" fill="currentColor">
+                <path d="M2.5 4.8L7.5 3l5 1.8 5-1.8v12.2l-5 1.8-5-1.8-5 1.8V4.8z"/>
+              </svg>
+              <h1 id="docTitle" class="doc-title"></h1>
+            </div>
+            <div class="doc-stats">
+              <span id="docLayerCount">0 レイヤー</span>
+              <span>•</span>
+              <span id="docPointCount">0 / 0 件表示</span>
+            </div>
+            <div id="docSourceRow" class="doc-source"></div>
+          </div>
+
+          <!-- Search Bar -->
+          <div class="search-bar">
+            <svg class="icon search-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+              <circle cx="8.8" cy="8.8" r="5.3"/>
+              <path d="M13 13l4 4"/>
+            </svg>
+            <input id="searchInput" type="text" placeholder="施設名・住所・種別で検索..." autocomplete="off" />
+            <button id="btnClearSearch" class="icon-btn hidden" title="検索をクリア" aria-label="検索をクリア">
+              <svg class="icon" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm2.83-10.83a.75.75 0 00-1.06 0L10 8.94 8.23 7.17a.75.75 0 10-1.06 1.06L8.94 10l-1.77 1.77a.75.75 0 101.06 1.06L10 11.06l1.77 1.77a.75.75 0 101.06-1.06L11.06 10l1.77-1.77a.75.75 0 000-1.06z" clip-rule="evenodd"/>
+              </svg>
+            </button>
+          </div>
+
+          <!-- Layer Toolbar -->
+          <div class="layer-toolbar">
+            <span class="layer-toolbar-label">レイヤー一覧</span>
+            <div class="layer-toolbar-actions">
+              <button id="btnShowAll" class="link-btn">すべて表示</button>
+              <span class="dot-sep">·</span>
+              <button id="btnHideAll" class="link-btn">すべて非表示</button>
+            </div>
+          </div>
+
+          <!-- Folders & Placemarks -->
+          <div id="folderList" class="folder-list"></div>
+        </div>
+
+        <!-- Sidebar Status Bar -->
+        <div class="status-bar">
+          <span id="statusSpinner" class="spinner-sm hidden"></span>
+          <span id="statusText" class="status-text">準備完了</span>
+        </div>
+      </aside>
+
+      <!-- Resizer Handle -->
+      <div id="sidebarResizer" class="resizer" role="separator" aria-orientation="vertical" aria-label="サイドバーの幅を調整"></div>
+
+      <!-- Map Detail Area -->
+      <main class="map-container">
+        <div id="map"></div>
+
+        <!-- Empty Drop Overlay -->
+        <div id="emptyDropOverlay" class="center-overlay">
+          <div class="drop-card">
+            <div class="drop-card-icon">
+              <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M12 6h16l10 10v24a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4V10a4 4 0 0 1 4-4z"/>
+                <path d="M28 6v10h10"/>
+                <path d="M24 23v11m0-11l-4 4m4-4l4 4"/>
+              </svg>
+            </div>
+            <h2 class="drop-card-title">KMZ / KML ファイルをここにドロップ</h2>
+            <p class="drop-card-subtitle">Google Earth / Google マイマップの KMZ (NetworkLink 対応) および KML を表示できます</p>
+            <button id="btnOverlayOpen" class="primary-btn large">
+              <span>ファイルを選択して開く...</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Loading Overlay -->
+        <div id="loadingOverlay" class="center-overlay hidden">
+          <div class="loading-card">
+            <div class="spinner-lg"></div>
+            <p id="loadingMessage" class="loading-text">読み込み中...</p>
+          </div>
+        </div>
+
+        <!-- Error Banner -->
+        <div id="errorBanner" class="error-banner hidden" role="alert">
+          <svg class="icon warn-icon" viewBox="0 0 20 20" fill="currentColor">
+            <path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 6a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 6zm0 9a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd"/>
+          </svg>
+          <span id="errorText" class="error-text"></span>
+          <button id="btnCloseError" class="icon-btn" aria-label="エラーを閉じる">✕</button>
+        </div>
+
+        <!-- Right Floating Placemark Inspector Card -->
+        <section id="inspector" class="inspector hidden" aria-label="地点詳細">
+          <div class="inspector-header">
+            <div id="inspectorBadge" class="inspector-badge"></div>
+            <div class="inspector-titles">
+              <div id="inspectorFolder" class="inspector-folder"></div>
+              <h2 id="inspectorName" class="inspector-name"></h2>
+            </div>
+            <button id="btnCloseInspector" class="icon-btn close-inspector-btn" title="閉じる (Esc)" aria-label="閉じる">✕</button>
+          </div>
+
+          <div class="inspector-body">
+            <div class="inspector-actions">
+              <button id="btnInspectorFocus" class="action-chip">
+                <svg class="icon-xs" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <circle cx="8" cy="8" r="5"/>
+                  <path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2"/>
+                </svg>
+                <span>ズーム</span>
+              </button>
+              <button id="btnInspectorGoogleMaps" class="action-chip hidden">
+                <span>Googleマップ</span>
+              </button>
+              <button id="btnInspectorWinMaps" class="action-chip hidden">
+                <span>Windowsマップ</span>
+              </button>
+              <button id="btnInspectorBingMaps" class="action-chip hidden">
+                <span>Bingマップ</span>
+              </button>
+            </div>
+
+            <div id="inspectorAddressBox" class="info-box hidden">
+              <div class="info-box-header">
+                <span class="section-label">住所</span>
+                <button id="btnCopyAddress" class="link-btn small">コピー</button>
+              </div>
+              <div id="inspectorAddress" class="selectable-text"></div>
+            </div>
+
+            <div id="inspectorCoordRow" class="coord-row hidden">
+              <svg class="icon-xs" viewBox="0 0 16 16" fill="currentColor">
+                <path d="M8 1.5a4.5 4.5 0 00-4.5 4.5c0 3.3 4.5 8.5 4.5 8.5s4.5-5.2 4.5-8.5A4.5 4.5 0 008 1.5zm0 6.2a1.7 1.7 0 110-3.4 1.7 1.7 0 010 3.4z"/>
+              </svg>
+              <span id="inspectorCoord" class="mono selectable-text"></span>
+            </div>
+
+            <div id="inspectorExtendedSection" class="detail-section hidden">
+              <div class="section-label">詳細情報</div>
+              <div id="inspectorExtendedList" class="extended-table"></div>
+            </div>
+
+            <div id="inspectorDescSection" class="detail-section hidden">
+              <div class="section-label">説明</div>
+              <div id="inspectorDesc" class="info-box selectable-text pre-wrap"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Global Drag-and-Drop Border Overlay -->
+    <div id="dropBorderOverlay" class="drop-border-overlay hidden">
+      <div class="drop-border-badge">KMZ / KML ファイルをドロップして開く</div>
+    </div>
+  </div>
+
+  <script src="vendor/leaflet.js"></script>
+  <script src="vendor/leaflet.markercluster.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

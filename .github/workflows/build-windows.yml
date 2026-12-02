@@ -1,0 +1,58 @@
+name: Build KMZViewer for Windows
+
+on:
+  push:
+    paths:
+      - "KMZViewerWindows/**"
+      - ".github/workflows/build-windows.yml"
+  pull_request:
+    paths:
+      - "KMZViewerWindows/**"
+      - ".github/workflows/build-windows.yml"
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Run unit tests
+        run: dotnet test KMZViewerWindows/tests/KMZViewer.Core.Tests/KMZViewer.Core.Tests.csproj -c Release
+
+      - name: Publish framework-dependent (win-x64)
+        run: |
+          dotnet publish KMZViewerWindows/src/KMZViewer.App/KMZViewer.App.csproj `
+            -c Release -r win-x64 --self-contained false `
+            -p:DebugType=None -p:DebugSymbols=false `
+            -o artifacts/KMZViewer-win-x64-framework-dependent
+
+      - name: Publish standalone single-file (win-x64)
+        run: |
+          dotnet publish KMZViewerWindows/src/KMZViewer.App/KMZViewer.App.csproj `
+            -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:DebugType=None -p:DebugSymbols=false `
+            -o artifacts/KMZViewer-win-x64-standalone
+
+      - name: Verify KMZ parsing on Windows
+        run: |
+          ./artifacts/KMZViewer-win-x64-framework-dependent/KMZViewer.exe --verify LITALICOネットワーク.kmz
+
+      - name: Upload framework-dependent artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KMZViewer-win-x64-framework-dependent
+          path: artifacts/KMZViewer-win-x64-framework-dependent
+
+      - name: Upload standalone artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KMZViewer-win-x64-standalone
+          path: artifacts/KMZViewer-win-x64-standalone
